@@ -69,7 +69,10 @@ def _qti_digest(sw_id: int, hw_id: int, message: bytes, digest_fn) -> bytes:
 def _subject_id(cert: x509.Certificate, name: str) -> int:
     pattern = re.compile(r"([0-9A-Fa-f]+)\s+" + re.escape(name) + r"(?:$|\s)")
     for attribute in cert.subject:
-        match = pattern.search(attribute.value)
+        value = attribute.value
+        if isinstance(value, bytes):
+            value = value.decode("utf-8", errors="replace")
+        match = pattern.search(value)
         if match:
             return int(match.group(1), 16)
     return 0
@@ -95,6 +98,8 @@ def _verify_certificate(child: x509.Certificate, issuer: x509.Certificate) -> No
     if isinstance(public_key, ec.EllipticCurvePublicKey):
         public_key.verify(child.signature, child.tbs_certificate_bytes, ec.ECDSA(algorithm))
         return
+    if not isinstance(public_key, rsa.RSAPublicKey):
+        raise ValueError(f"unsupported issuer key type: {type(public_key).__name__}")
     if child.signature_algorithm_oid._name.lower() == "rsassapss":
         verify_padding = padding.PSS(mgf=padding.MGF1(algorithm), salt_length=algorithm.digest_size)
     else:
